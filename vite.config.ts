@@ -7,3 +7,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   test: { include: ['src/**/*.test.ts'] },
 }))
+
+export default defineConfig({
+  base: '/common-ground/',
+  plugins: [react()],
+})
