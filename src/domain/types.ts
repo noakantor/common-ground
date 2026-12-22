@@ -70,6 +70,8 @@ export interface Loan {
   /** Sample behavior: already handed over / already sorted when their date arrives. */
   autoPickup?: boolean
   arrivesAs?: LoanStatus
+  /** Sample return from before June 10: sorted out by June 12 if nobody handles it. */
+  settles?: boolean
   pickedUpOn?: string
   returnedOn?: string
   releasedOn?: string

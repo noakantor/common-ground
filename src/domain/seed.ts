@@ -1,6 +1,6 @@
 import type { Branch, Category, Condition, Contribution, Inspection, Item, Loan, LoanStatus, State } from './types'
 
-export const VERSION = 2
+export const VERSION = 3
 export const START_DAY = '2026-06-10'
 const photo = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
 const ok = (text: string) => ({ ok: true, text })
@@ -128,6 +128,13 @@ const otherItems: Item[] = [
   other('mixer', 'Stand Mixer', 'mixer', 'Kitchen & Baking', 'Central Library', 1455),
   other('yoga-mats', 'Yoga Mat Set', 'yoga mats', 'Sports & Fitness', 'South Branch', 2090, 'Fair'),
   other('trays', 'Serving Trays', 'trays', 'Kitchen & Baking', 'North Branch', 1467),
+  // Returned before June 10, so the Returns page has work on the first demo day.
+  other('carpet-cleaner', 'Carpet Cleaner', 'carpet cleaner', 'Home & DIY', 'Central Library', 1731),
+  other('glue-gun', 'Glue Gun Set', 'glue gun set', 'Arts & Crafts', 'North Branch', 1862),
+  other('speaker', 'Party Speaker', 'speaker', 'Hosting & Events', 'North Branch', 1540),
+  other('bike-trailer', 'Kids Bike Trailer', 'bike trailer', 'Kids & Family', 'South Branch', 2230),
+  { ...other('hedge-trimmer', 'Hedge Trimmer', 'hedge trimmer', 'Garden & Outdoor', 'Central Library', 1612), status: 'repair', note: 'The motor stops after a few seconds.' },
+  other('bread-maker', 'Bread Maker', 'bread maker', 'Kitchen & Baking', 'South Branch', 1472),
 ]
 
 const damage = (damageType: string, description: string): Inspection => ({
@@ -141,6 +148,13 @@ const loan = (number: number, itemId: string, borrower: string, from: string, to
     cost: item.cost, hold: item.hold, status: 'upcoming', inPickups: false, inReturns: false, ...extra,
   }
 }
+const checked = (cleanliness: Inspection['cleanliness']): Inspection => ({
+  condition: 'Good', checks: ['Body and structure intact', 'All parts working', 'All accessories included', 'No tears, cracks or dents'], cleanliness, damage: false, damageType: '', description: '', photos: [],
+})
+/** Already back when the demo starts on June 10. */
+const early = (status: LoanStatus, returned: string, extra: Partial<Loan> = {}): Partial<Loan> => ({
+  inReturns: true, settles: true, status, returnedOn: returned, ...extra,
+})
 const pickup = { inPickups: true }
 const both = { inPickups: true, inReturns: true, autoPickup: true }
 const back = (arrivesAs: LoanStatus, extra: Partial<Loan> = {}): Partial<Loan> => ({ inReturns: true, status: 'onLoan', arrivesAs, ...extra })
@@ -163,6 +177,13 @@ const loans: Loan[] = [
   loan(10451, 'mixer', 'Ron Shalev', june(7), june(11), C, back('pendingInspection')),
   loan(10447, 'yoga-mats', 'Lior Ben Ami', june(6), june(11), S, back('damaged', { inspection: damage('Tear, crack or dent', 'One mat is torn along the edge.') })),
   loan(10443, 'trays', 'Michal Katz', june(6), june(11), N, back('awaitingCleaning')),
+  loan(10437, 'carpet-cleaner', 'Shira Levy', june(5), june(9), C, early('pendingInspection', june(9))),
+  loan(10435, 'glue-gun', 'Tal Nissim', june(6), june(9), N, early('pendingInspection', june(9))),
+  loan(10434, 'speaker', 'Avi Golan', june(5), june(8), N, early('awaitingCleaning', june(8), { inspection: checked('Light cleaning'), inspectedOn: june(8), next: 'cleaning', releasedOn: june(8) })),
+  loan(10431, 'bike-trailer', 'Yonatan Peri', june(4), june(8), S, early('damaged', june(8), { inspection: damage('Missing part', 'The hitch pin is missing.') })),
+  loan(10428, 'hedge-trimmer', 'Moran Dahan', june(3), june(7), C, early('inRepair', june(7), {
+    inspection: damage('Doesn’t work', 'The motor stops after a few seconds.'), inspectedOn: june(7), next: 'repair', employee: 'Yossi Mor', releasedOn: june(7) })),
+  loan(10425, 'bread-maker', 'Hila Barak', june(3), june(6), S, early('completed', june(6), { inspection: checked('Clean'), inspectedOn: june(6), next: 'inventory', releasedOn: june(6) })),
 ]
 
 const contribution = (n: number, name: string, category: Category, owner: string, branch: Branch, day: number, extra: Partial<Contribution> = {}): Contribution => ({
@@ -182,10 +203,13 @@ export const initialState = (): State => ({
   items: structuredClone([...campingItems, ...shelfItems, ...otherItems]),
   loans: structuredClone(loans),
   contributions: [
-    contribution(2030, 'Board Game Set', 'Kids & Family', 'Noa Shahar', N, 12, { kind: 'lend', until: '2026-12-31' }),
-    contribution(2028, 'Electric Kettle', 'Kitchen & Baking', 'Amir Tal', S, 11),
-    contribution(2025, 'Camping Hammock', 'Camping & Travel', 'Yael Bar', C, 10, { status: 'approved', cost: 1, hold: 5 }),
-    contribution(2022, 'Bread Toaster', 'Kitchen & Baking', 'Eli Mizrahi', N, 9, { status: 'notAccepted', reason: 'Broken or unsafe' }),
+    contribution(2030, 'Board Game Set', 'Kids & Family', 'Noa Shahar', N, 12, { kind: 'lend', until: '2026-12-31', photos: [photo('board-game')],
+      description: 'Family board game with the board, six pawns and two dice. All pieces are there.' }),
+    contribution(2028, 'Electric Kettle', 'Kitchen & Baking', 'Amir Tal', S, 10, { photos: [photo('kettle')], description: 'Steel kettle, 1.7 litres. Boils fast, a few water marks on the side.' }),
+    contribution(2025, 'Camping Hammock', 'Camping & Travel', 'Yael Bar', C, 10, { status: 'approved', cost: 1, hold: 5, photos: [photo('hammock')],
+      description: 'Two-person hammock with tree straps and a stuff sack.' }),
+    contribution(2022, 'Bread Toaster', 'Kitchen & Baking', 'Eli Mizrahi', N, 9, { status: 'notAccepted', reason: 'Broken or unsafe', photos: [photo('toaster')],
+      description: 'Old two-slice toaster. Still heats up.' }),
   ],
   draft: { name: '', description: '', photos: [] },
   profile: { name: 'Matan Levi', email: 'matan.levi@example.com', phone: '050-123-4567' },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { initialState } from './seed'
 import { advanceTo } from './days'
 import { reducer, suggestedStep, type Action } from './reducer'
-import { extension, isFree, nextFree, pickupCounts, returnCounts, searchCatalog, totals } from './rules'
+import { extension, isFree, returnRows, nextFree, pickupCounts, returnCounts, searchCatalog, totals } from './rules'
 import { load, save } from './storage'
 import { period, range } from './dates'
 import type { Inspection, State } from './types'
@@ -252,5 +252,23 @@ describe('after a return', () => {
     const s = run(lost, { type: 'found', itemId: 'cooler' })
     expect(s.items.find((i) => i.id === 'cooler')?.status).toBe('ok')
     expect(pickupCounts(s).missing).toBe(0)
+  })
+})
+
+describe('the first demo day', () => {
+  it('has returns to handle on June 10, sorted out by June 12 if nobody does', () => {
+    const s = initialState()
+    expect(returnCounts(s)).toMatchObject({ pending: 2, damaged: 1, cleaning: 1 })
+    expect(returnRows(s).map((l) => l.number).sort()).toEqual(['#10425', '#10428', '#10431', '#10434', '#10435', '#10437'])
+    const later = advanceTo(s, J12)
+    expect(later.loans.filter((l) => l.settles).map((l) => l.status).sort()).toEqual(['completed', 'completed', 'completed', 'completed', 'inRepair', 'inRepair'])
+    expect(later.items.find((i) => i.id === 'bike-trailer')?.status).toBe('repair')
+  })
+  it('keeps a return that staff already handled', () => {
+    const s = run(initialState(), { type: 'markCleaned', loanId: '10434' })
+    expect(advanceTo(s, J12).loans.find((l) => l.id === '10434')?.status).toBe('completed')
+  })
+  it('gives every contribution a photo', () => {
+    expect(initialState().contributions.every((c) => c.photos.length > 0)).toBe(true)
   })
 })
