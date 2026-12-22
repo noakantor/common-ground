@@ -51,6 +51,7 @@ export function ReturnDetails() {
         {l.status === 'pendingInspection' && <ButtonLink to="inspect">Start Inspection</ButtonLink>}
         {l.status === 'damaged' && <ButtonLink to="next">Review Damage</ButtonLink>}
         {l.status === 'awaitingCleaning' && <Button onClick={() => { dispatch({ type: 'markCleaned', loanId: l.id }); navigate('/staff/returns') }}>Mark as Cleaned</Button>}
+        {l.status === 'inRepair' && <Button onClick={() => { dispatch({ type: 'markRepaired', loanId: l.id }); navigate('/staff/returns') }}>Mark as Repaired</Button>}
       </ActionBar>
     </>
   )

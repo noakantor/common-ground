@@ -24,6 +24,23 @@ export function isFree(s: State, itemId: string, from: string, to: string): bool
   if (item.availableUntil && to > item.availableUntil) return false
   return !bookings(s, itemId).some((b) => b.from <= to && from <= b.to)
 }
+/** Free for new dates, ignoring the reservation that already holds the item. */
+export function isFreeFor(s: State, loan: Loan, from: string, to: string): boolean {
+  const item = itemOf(s, loan.itemId)
+  if (!item || blocked(s, item)) return false
+  if (item.availableUntil && to > item.availableUntil) return false
+  return !bookings(s, loan.itemId, loan.id).some((b) => b.from <= to && from <= b.to)
+}
+/** A reservation's items, while none of them has been picked up. */
+export const myUpcoming = (s: State, number: string) => {
+  const all = s.loans.filter((l) => l.mine && l.number === number && l.status !== 'cancelled')
+  return all.length && all.every((l) => l.status === 'upcoming') ? all : []
+}
+export const canReschedule = (s: State, number: string, from: string, to: string) => {
+  const loans = myUpcoming(s, number)
+  return loans.length > 0 && from >= s.day && to > from && to <= lastReturnDate(s)
+    && loans.some((l) => l.from !== from || l.to !== to) && loans.every((l) => isFreeFor(s, l, from, to))
+}
 /** Items are collected at their own branch. */
 export const atPlanBranch = (s: State, item: Item) => !s.plan.pickup || s.plan.pickup === item.branch
 /** A lent item that has gone back to its owner. */

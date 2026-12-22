@@ -1,6 +1,6 @@
 import type { Branch, Category, Condition, Contribution, Inspection, Item, Loan, LoanStatus, State } from './types'
 
-export const VERSION = 1
+export const VERSION = 2
 export const START_DAY = '2026-06-10'
 const photo = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
 const ok = (text: string) => ({ ok: true, text })
@@ -62,6 +62,49 @@ const campingItems: Item[] = camping.map(({ hidden, photos, shelf, ...row }, i) 
   shelf: `Storage room, shelf ${shelf}`, status: 'ok', inCatalog: !hidden, addedOrder: i + 1,
 }))
 
+/** One item for each of the other categories, shown in the category photo, spread over the three branches. */
+type ShelfRow = Omit<CampingRow, 'kind' | 'hidden'> & { category: Category; branch: Branch }
+const shelfItems: Item[] = ([
+  {
+    id: 'drill-set', name: 'Cordless Drill & Tool Set', noun: 'tool set', category: 'Home & DIY', branch: 'Central Library', condition: 'Good', cost: 2, hold: 8, photos: ['cat-home'],
+    description: 'Cordless drill with two batteries, a hammer and a tape measure. Enough for shelves, curtains and small repairs.',
+    points: [ok('Both batteries hold a charge'), info('Scuffs on the drill handle'), ok('Drill bits and charger included')],
+    times: 12, lastInspected: '2026-06-06', lastReturned: '2026-06-05', assetId: 'EQ-1760', shelf: 'D2', note: 'Scuffs on the drill handle.',
+  },
+  {
+    id: 'tableware', name: 'Tableware Set for 12', noun: 'tableware set', category: 'Hosting & Events', branch: 'North Branch', condition: 'Like New', cost: 1, hold: 5, photos: ['cat-hosting'],
+    description: 'Twelve dinner plates and twelve glasses in a padded crate, with linen napkins.',
+    points: [ok('No chips or cracks'), ok('Washed and packed'), ok('Padded crate included')],
+    times: 5, lastInspected: '2026-06-07', lastReturned: '2026-06-06', assetId: 'EQ-1530', shelf: 'E3', note: 'No marks found.',
+  },
+  {
+    id: 'workout-set', name: 'Home Workout Set', noun: 'workout set', category: 'Sports & Fitness', branch: 'South Branch', condition: 'Good', cost: 1, hold: 4, photos: ['cat-sports'],
+    description: 'Exercise mat, a pair of 4 kg dumbbells and a water bottle.',
+    points: [ok('Mat lies flat and doesn’t slip'), info('Light marks on the mat'), ok('Both dumbbells included')],
+    times: 7, lastInspected: '2026-06-05', lastReturned: '2026-06-04', assetId: 'EQ-2095', shelf: 'F1', note: 'Light marks on the mat.',
+  },
+  {
+    id: 'toy-wagon', name: 'Wooden Wagon & Blocks', noun: 'wagon', category: 'Kids & Family', branch: 'North Branch', condition: 'Good', cost: 1, hold: 4, photos: ['cat-kids'],
+    description: 'Wooden pull wagon with a set of building blocks and a picnic blanket.',
+    points: [ok('Wheels turn smoothly'), info('Small dents on the wagon edge'), ok('All 24 blocks included')],
+    times: 10, lastInspected: '2026-06-04', lastReturned: '2026-06-03', assetId: 'EQ-2210', shelf: 'E5', note: 'Small dents on the wagon edge.',
+  },
+  {
+    id: 'baking-set', name: 'Stand Mixer & Baking Set', noun: 'baking set', category: 'Kitchen & Baking', branch: 'Central Library', condition: 'Like New', cost: 2, hold: 10, photos: ['cat-kitchen'],
+    description: 'Stand mixer with a steel bowl, two mixing bowls, a rolling pin and wooden spoons.',
+    points: [ok('All mixer speeds work'), ok('Bowls and attachments clean'), ok('Whisk, hook and beater included')],
+    times: 4, lastInspected: '2026-06-08', lastReturned: '2026-06-07', assetId: 'EQ-1460', shelf: 'D7', note: 'No marks found.',
+  },
+  {
+    id: 'easel-set', name: 'Painting Easel Set', noun: 'easel set', category: 'Arts & Crafts', branch: 'South Branch', condition: 'Fair', cost: 1, hold: 4, photos: ['cat-arts'],
+    description: 'Table easel with a palette and brushes. Paints are not included.',
+    points: [ok('Easel stands steady'), info('Paint stains on the palette and legs'), ok('Eight brushes included')],
+    times: 15, lastInspected: '2026-06-06', lastReturned: '2026-06-05', assetId: 'EQ-1855', shelf: 'F4', note: 'Paint stains on the palette and legs.',
+  },
+] as ShelfRow[]).map(({ photos, shelf, ...row }, i) => ({
+  ...row, photos: photos.map(photo), shelf: `Storage room, shelf ${shelf}`, status: 'ok', inCatalog: true, addedOrder: camping.length + i + 1,
+}))
+
 /** Items that only appear in the staff tables. The Figma has no photos for them. */
 const other = (id: string, name: string, noun: string, category: Category, branch: Branch, asset: number, condition: Condition = 'Good'): Item => ({
   id, name, noun, category, branch, condition, cost: 2, hold: 8, photos: [], description: `${name} from the ${branch} collection.`,
@@ -76,7 +119,8 @@ const otherItems: Item[] = [
   other('projector', 'Projector', 'projector', 'Hosting & Events', 'Central Library', 1903),
   other('sander', 'Electric Sander', 'sander', 'Home & DIY', 'Central Library', 1718),
   other('tile-cutter', 'Tile Cutter', 'tile cutter', 'Home & DIY', 'South Branch', 1725),
-  other('wheelbarrow', 'Garden Wheelbarrow', 'wheelbarrow', 'Garden & Outdoor', 'South Branch', 1604),
+  // The only garden item a borrower can find; the Figma has no photo of it.
+  { ...other('wheelbarrow', 'Garden Wheelbarrow', 'wheelbarrow', 'Garden & Outdoor', 'South Branch', 1604), inCatalog: true, addedOrder: 15 },
   other('pressure-washer', 'Pressure Washer', 'pressure washer', 'Garden & Outdoor', 'North Branch', 1633),
   other('backpack', 'Hiking Backpack', 'backpack', 'Sports & Fitness', 'South Branch', 2071),
   other('ladder', 'Extension Ladder', 'ladder', 'Home & DIY', 'Central Library', 1702, 'Fair'),
@@ -135,7 +179,7 @@ export const initialState = (): State => ({
   credits: 20,
   plan: {},
   cart: [],
-  items: structuredClone([...campingItems, ...otherItems]),
+  items: structuredClone([...campingItems, ...shelfItems, ...otherItems]),
   loans: structuredClone(loans),
   contributions: [
     contribution(2030, 'Board Game Set', 'Kids & Family', 'Noa Shahar', N, 12, { kind: 'lend', until: '2026-12-31' }),

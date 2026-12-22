@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { credits, long } from '../domain/dates'
-import { needsEmployee } from '../domain/reducer'
+import { needsEmployee, suggestedStep } from '../domain/reducer'
 import { itemOf } from '../domain/rules'
 import { EMPLOYEES, type Inspection, type NextStep } from '../domain/types'
 import { useStore } from '../store'
 import { Button, Tag } from '../ui/controls'
 import { Fact, Message, Photo } from '../ui/feedback'
+import { Modal } from '../ui/Modal'
 import { SelectField, TextArea } from '../ui/fields'
 import { Icon, type IconName } from '../ui/Icon'
 import { INSPECTION_CHECKS } from './Inspection'
@@ -32,6 +33,7 @@ export function NextSteps() {
   const [employee, setEmployee] = useState('')
   const [notes, setNotes] = useState('')
   const [tried, setTried] = useState(false)
+  const [asking, setAsking] = useState(false)
   const l = state.loans.find((x) => x.id === loanId && x.inReturns && x.returnedOn)
   if (!l) return <StaffNotFound />
   const details = `/staff/returns/${l.id}`
@@ -40,9 +42,14 @@ export function NextSteps() {
   const { inspection } = l
   const item = itemOf(state, l.itemId)!
   const required = needsEmployee(l)
-  const save = () => {
-    if (!next || (required && !employee)) return setTried(true)
-    dispatch({ type: 'saveNext', loanId: l.id, next, employee, notes: notes.trim() })
+  // The inspection decides the first choice, so a damaged item isn't sent back to the shelf by accident.
+  const chosen = next ?? suggestedStep(inspection)
+  const clash = chosen === 'inventory' && (inspection.damage ? `The inspection found damage: ${inspection.description.trim().replace(/\.?$/, '.')}`
+    : inspection.cleanliness !== 'Clean' ? `The inspection says it needs ${inspection.cleanliness!.toLowerCase()}.` : '')
+  const save = (sure = false) => {
+    if (required && !employee) return setTried(true)
+    if (clash && !sure) return setAsking(true)
+    dispatch({ type: 'saveNext', loanId: l.id, next: chosen, employee, notes: notes.trim() })
     navigate('/staff/returns')
   }
   return (
@@ -54,7 +61,7 @@ export function NextSteps() {
             <div className="fact wide-fact"><dt className="t-caption muted">Additional note</dt><dd className="t-value break">{noteFor(inspection)}</dd></div><Fact label="Inspection completed by">Gali Cohen</Fact><Fact label="Date">{long(l.inspectedOn ?? l.returnedOn!)}</Fact></dl></div></section>
         <section className="card pad"><h2 className="t-section gap-b">What should happen to this item?</h2>
           <div className="next-cards" role="radiogroup" aria-label="What should happen to this item?">{STEPS.map((s) => (
-            <label key={s.id} className="branch"><input type="radio" className="sr" name="next" checked={next === s.id} onChange={() => setNext(s.id)} /><span className="grow"><span className="round"><Icon name={s.icon} size={20} /></span><b className="t-value">{s.title}</b><span className="t-small muted">{s.text}</span></span><span className="ring" /></label>
+            <label key={s.id} className="branch"><input type="radio" className="sr" name="next" checked={chosen === s.id} onChange={() => setNext(s.id)} /><span className="grow"><span className="round"><Icon name={s.icon} size={20} /></span><b className="t-value">{s.title}</b><span className="t-small muted">{s.text}</span></span><span className="ring" /></label>
           ))}</div></section>
         <section className="card pad"><h2 className="t-section gap-b">Responsibility and coordination</h2>
           <div className="coordination"><div className="col" style={{ gap: 10 }}>
@@ -64,8 +71,18 @@ export function NextSteps() {
       </div>
       <div className="bottom">
         <Message>{credits(l.hold).replace(' ', ' held ')} will be released to {l.borrower} when you save.</Message>
-        <ActionBar back={l.status === 'damaged' ? '/staff/returns' : `${details}/inspect`} backLabel={l.status === 'damaged' ? 'Back to Returns' : 'Back to Inspection'}><Button disabled={!next} onClick={save}><Icon name="check" />Save and Update Status</Button></ActionBar>
+        <ActionBar back={l.status === 'damaged' ? '/staff/returns' : `${details}/inspect`} backLabel={l.status === 'damaged' ? 'Back to Returns' : 'Back to Inspection'}><Button onClick={() => save()}><Icon name="check" />Save and Update Status</Button></ActionBar>
       </div>
+      {asking && (
+        <Modal title="Return to available inventory?" width={480} onClose={() => setAsking(false)}>
+          <h2 className="t-section">Return to available inventory?</h2>
+          <p className="muted" style={{ margin: '4px 0 24px' }}>{clash} Borrowers will be able to reserve the {item.noun} right away.</p>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <Button look="secondary" onClick={() => setAsking(false)}>Go Back</Button>
+            <Button onClick={() => save(true)}>Return to Inventory</Button>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }

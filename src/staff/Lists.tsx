@@ -1,15 +1,36 @@
+import { useState } from 'react'
 import { short, shortDay, day } from '../domain/dates'
 import { isReady, itemOf, pickupCounts, pickupRows, returnCounts, returnRows } from '../domain/rules'
 import type { Loan, State } from '../domain/types'
 import { useStore } from '../store'
 import { Button, ButtonLink, CONTRIBUTION_STATUS, LOAN_STATUS, Tag, type Tone } from '../ui/controls'
+import { Modal } from '../ui/Modal'
 import { ListPage, type Row } from './ListPage'
 
 export const pickupStatus = (s: State, l: Loan): [Tone, string] =>
   isReady(s, l) ? ['pending', 'Ready for Pickup'] : l.status === 'upcoming' || l.status === 'cancelled' ? LOAN_STATUS[l.status] : LOAN_STATUS.onLoan
 
+/** Items marked missing or not returned at a pickup, until someone puts them back on the shelf. */
+function FoundWindow({ onClose }: { onClose: () => void }) {
+  const { state, dispatch } = useStore()
+  const lost = state.items.filter((i) => i.status === 'missing' || i.status === 'notReturned')
+  return (
+    <Modal title="Missing items" width={520} onClose={onClose}>
+      <h2 className="t-section">Missing items</h2>
+      <p className="muted" style={{ margin: '4px 0 16px' }}>When an item turns up, put it back so it can be reserved again.</p>
+      <ul className="col" style={{ gap: 12, marginBottom: 24 }}>{lost.map((i) => (
+        <li key={i.id} className="between"><span><b className="t-strong">{i.name}</b><br /><span className="t-small muted">{i.status === 'missing' ? 'Can’t find it' : 'Not returned yet'} · {i.branch}, {i.shelf.replace('Storage room, ', '')}</span></span>
+          <Button size="small" look="secondary" onClick={() => { dispatch({ type: 'found', itemId: i.id }); onClose() }}>{i.status === 'missing' ? 'Found It' : 'It’s Back'}</Button></li>
+      ))}</ul>
+      <div className="row" style={{ justifyContent: 'flex-end' }}><Button look="secondary" onClick={onClose}>Close</Button></div>
+    </Modal>
+  )
+}
+
 export function Reservations() {
   const { state } = useStore()
+  const [finding, setFinding] = useState(false)
+  const lost = state.items.filter((i) => i.status === 'missing' || i.status === 'notReturned').length
   const counts = pickupCounts(state)
   const days = [...new Set(pickupRows(state).filter((l) => l.status === 'upcoming' && l.from > state.day).map((l) => l.from))].sort()
   const missing = state.items.filter((i) => i.status === 'missing')
@@ -25,14 +46,18 @@ export function Reservations() {
     }
   })
   return (
+    <>
+    {finding && <FoundWindow onClose={() => setFinding(false)} />}
     <ListPage title="Reservations" text="Find a reservation and hand over the equipment." searchLabel="Search by name or reservation number" flashOn="reservations" table="Pickups" noun="pickups" week={['2026-06-11', '2026-06-17']} paged
       kpis={[
         { tone: 'pending', label: 'Ready for Pickup', value: counts.ready, text: 'To hand over today' }, { tone: 'available', label: 'Picked Up Today', value: counts.pickedUpToday, text: 'All branches' },
         { tone: 'repair', label: 'Upcoming', value: counts.upcoming, text: !days.length ? 'Nothing planned' : days.length === 1 ? day(days[0]) : days.length === 2 ? `${day(days[0])} and ${day(days[1]).split(' ')[1]}` : `${day(days[0])} to ${day(days.at(-1)!).split(' ')[1]}` },
-        { tone: 'damaged', label: 'Missing Items', value: counts.missing, text: missing.length === 1 ? missing[0].name : 'To look for', alert: true },
+        { tone: 'damaged', label: 'Missing Items', value: counts.missing, text: missing.length === 1 ? missing[0].name : 'To look for', alert: true,
+          action: lost > 0 && <button type="button" className="link t-caption-strong" onClick={() => setFinding(true)}>Mark as found</button> },
       ]}
       tabs={[{ id: 'all', label: 'All' }, { id: 'ready', label: 'Ready for Pickup', found: 'pickups ready to hand over' }, { id: 'pickedUp', label: 'Picked Up', found: 'pickups handed over' }, { id: 'upcoming', label: 'Upcoming', found: 'upcoming pickups' }]}
       columns={['Reservation', 'Equipment', 'Borrower', 'Pickup Date', 'Location', 'Status']} widths={[108, 200, 160, 120, 140, 164]} rows={rows} />
+    </>
   )
 }
 
@@ -50,6 +75,7 @@ export function Returns() {
       action: l.status === 'pendingInspection' ? <ButtonLink size="small" to={to} aria-label={`Review Return ${about}`}>Review Return</ButtonLink>
         : l.status === 'awaitingCleaning' ? <Button size="small" look="secondary" aria-label={`Mark as Cleaned ${about}`} onClick={(e) => { if (e.detail < 2) dispatch({ type: 'markCleaned', loanId: l.id }) /* the next row moves up under a double-click */ }}>Mark as Cleaned</Button>
           : l.status === 'damaged' ? <ButtonLink size="small" look="secondary" to={`${to}/next`} aria-label={`Review Damage ${about}`}>Review Damage</ButtonLink>
+          : l.status === 'inRepair' ? <Button size="small" look="secondary" aria-label={`Mark as Repaired ${about}`} onClick={(e) => { if (e.detail < 2) dispatch({ type: 'markRepaired', loanId: l.id }) }}>Mark as Repaired</Button>
             : <ButtonLink size="small" look="quiet" to={to} aria-label={`View Details ${about}`}>View Details</ButtonLink>,
     }
   })

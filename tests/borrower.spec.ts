@@ -65,9 +65,11 @@ test('catalog search, filters and empty states', async ({ page }) => {
   await page.reload()
   await expect(page.getByText('2 items match your plans.')).toBeVisible()
   await page.goto('/')
-  await page.getByText('Kitchen & Baking').click()
+  await page.getByText('Arts & Crafts').click()
   await page.goto('/catalog')
-  await expect(page.getByRole('heading', { name: 'No Kitchen & Baking items yet' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Nothing at Central Library yet' })).toBeVisible()
+  await page.getByRole('button', { name: 'See items at South Branch' }).click()
+  await expect(page.getByRole('link', { name: /Painting Easel Set/ })).toBeVisible()
 })
 
 test('contribution shows missing details, then sends', async ({ page }) => {
@@ -99,7 +101,7 @@ test('deep links and unknown addresses', async ({ page }) => {
   await page.goto('/reservation')
   await expect(page.getByRole('heading', { name: 'Your reservation is empty' })).toBeVisible()
   await page.goto('/catalog')
-  await expect(page.getByText('6 items match your plans.')).toBeVisible()
+  await expect(page.getByText('13 items match your plans.')).toBeVisible()
   await page.goto('/dates')
   await expect(page.getByRole('heading', { name: 'What are you looking for?' })).toBeVisible()
   for (const path of ['/item/nope', '/confirmed/1', '/contribute/9', '/nowhere', '/extend/1']) {

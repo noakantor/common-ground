@@ -18,10 +18,10 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:online
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: dist-online
       - id: deployment
         uses: actions/deploy-pages@v5
