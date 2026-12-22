@@ -1,0 +1,34 @@
+/* Names and values follow the Figma Style guide. */
+:root {
+  --bg-page: #f7f6ef; --bg-surface: #fffdf9; --bg-selected: #e6efe2; --bg-note: #f0ebdf; --bg-disabled: #e2e5de;
+  --bg-sidebar: #1b3125; --bg-sidebar-active: #335643;
+  --action-primary: #2d513d; --action-primary-hover: #223f2f; --action-secondary-hover: #f0f4ec;
+  --text-primary: #263c30; --text-secondary: #56665b; --text-placeholder: #6b7970; --text-disabled: #8c9991;
+  --text-action: #2d513d; --text-on-dark: #ffffff; --text-sidebar: #ccdbcf;
+  --border-default: #dce2d8; --border-control: #8d9f91; --border-selected: #487257; --border-error: #bd4d42;
+  --available-bg: #e6efe2; --available-text: #2d513d; --available-dot: #487257;
+  --pending-bg: #fbeecc; --pending-text: #7a571a; --pending-dot: #cc9433;
+  --damaged-bg: #f6dfda; --damaged-text: #99332b; --damaged-dot: #bd4d42;
+  --cleaning-bg: #e0eaef; --cleaning-text: #33596b; --cleaning-dot: #5c8ca3;
+  --repair-bg: #f0ebdf; --repair-text: #5f4820; --repair-dot: #8f6f3a;
+  --brand-petal-light: #f7f6ef; --brand-petal: #c6d6bb;
+  --r-checkbox: 6px; --r-small: 8px; --r-medium: 10px; --r-card: 14px; --r-large: 18px; --r-pill: 999px;
+  --shadow-card: 0 8px 24px #243b2b0f; --shadow-pop: 0 12px 32px #243b2b26;
+}
+.t-page { font: 700 50px/58px var(--font); letter-spacing: -2.6px; }
+.t-item { font: 700 34px/40px var(--font); letter-spacing: -1px; }
+.t-staff { font: 700 28px/34px var(--font); letter-spacing: -.7px; }
+.t-section { font: 700 18px/24px var(--font); }
+.t-small-heading { font: 700 16px/22px var(--font); }
+.t-num-l { font: 700 32px/38px var(--font); }
+.t-num-m { font: 700 24px/30px var(--font); }
+.t-lead { font: 400 16px/24px var(--font); }
+.t-body { font: 400 14px/20px var(--font); }
+.t-strong { font: 600 14px/20px var(--font); }
+.t-medium { font: 500 14px/20px var(--font); }
+.t-value { font: 600 15px/22px var(--font); }
+.t-small { font: 400 13px/18px var(--font); }
+.t-small-strong { font: 600 13px/18px var(--font); }
+.t-caption { font: 400 12px/16px var(--font); }
+.t-caption-strong { font: 600 12px/16px var(--font); }
+.t-eyebrow { font: 700 11px/18px var(--font); letter-spacing: 1.8px; text-transform: uppercase; }

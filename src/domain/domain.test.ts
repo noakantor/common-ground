@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest'
+import { initialState } from './seed'
+import { advanceTo } from './days'
+import { reducer, type Action } from './reducer'
+import { extension, isFree, nextFree, pickupCounts, returnCounts, searchCatalog, totals } from './rules'
+import { load, save } from './storage'
+import { period, range } from './dates'
+import type { Inspection, State } from './types'
+
+const J12 = '2026-06-12', J15 = '2026-06-15', JULY = '2026-07-06'
+const run = (s: State, ...actions: Action[]) => actions.reduce(reducer, s)
+const plan: Action = { type: 'setPlan', plan: { category: 'Camping & Travel', from: J12, to: J15, pickup: 'Central Library' } }
+const add = (itemId: string): Action => ({ type: 'add', itemId })
+const confirm: Action = { type: 'confirm' }
+const planned = () => run(initialState(), plan)
+const reserved = () => run(planned(), add('tent'), confirm)
+const damaged: Inspection = {
+  condition: 'Damaged', checks: ['Body and structure intact'], cleanliness: 'Clean', damage: true,
+  damageType: 'Broken part', description: 'Zipper mechanism does not close properly.', photos: [],
+}
+const handOver: Action = { type: 'handOver', loanId: '10486' }
+
+describe('dates', () => {
+  it('labels ranges', () => {
+    expect(range(J12, J15)).toBe('June 12–15')
+    expect(range('2026-06-28', '2026-07-02')).toBe('June 28–July 2')
+    expect(period(J12, J15)).toBe('June 12 – June 15, 2026')
+  })
+})
+
+describe('reserving', () => {
+  it('takes cost plus hold for the tent', () => {
+    const s = reserved()
+    expect(s.credits).toBe(8)
+    expect(s.loans.find((l) => l.mine)?.number).toBe('#10486')
+    expect(s.cart).toEqual([])
+  })
+  it('totals two and three items', () => {
+    const two = run(planned(), add('tent'), add('sleeping-bag'))
+    expect(totals(two)).toMatchObject({ total: 18, left: 2, short: 0 })
+    const three = run(two, add('stove'))
+    expect(totals(three)).toMatchObject({ total: 24, short: 4 })
+    expect(run(three, confirm)).toBe(three)
+  })
+  it('gives every item in one reservation the same number', () => {
+    const s = run(planned(), add('tent'), add('sleeping-bag'), confirm)
+    expect(s.loans.filter((l) => l.mine).map((l) => l.number)).toEqual(['#10486', '#10486'])
+    expect(s.credits).toBe(2)
+  })
+  it('never charges twice', () => {
+    expect(run(reserved(), confirm).credits).toBe(8)
+  })
+  it('refuses items that stopped being free after changing dates', () => {
+    const s = run(initialState(), { type: 'setPlan', plan: { from: '2026-06-18', to: '2026-06-20', pickup: 'Central Library' } }, add('cooler'), plan)
+    expect(isFree(s, 'cooler', J12, J15)).toBe(false)
+    expect(run(s, confirm)).toBe(s)
+  })
+  it('knows when the cooler is free again', () => {
+    const s = planned()
+    expect(isFree(s, 'cooler', J12, J15)).toBe(false)
+    expect(nextFree(s, 'cooler')).toBe('2026-06-18')
+  })
+  it('refuses reservations past June 30 during June', () => {
+    const s = run(initialState(), { type: 'setPlan', plan: { from: '2026-06-28', to: '2026-07-03', pickup: 'Central Library' } }, add('tent'))
+    expect(run(s, confirm)).toBe(s)
+  })
+})
+
+describe('catalog', () => {
+  const base = { category: 'Camping & Travel' as const }
+  it('searches', () => {
+    const s = planned()
+    expect(searchCatalog(s, base)).toHaveLength(6)
+    expect(searchCatalog(s, { ...base, q: 'tent' })).toHaveLength(1)
+    expect(searchCatalog(s, { ...base, q: 'kayak' })).toHaveLength(0)
+    expect(searchCatalog(s, { ...base, conditions: ['Like New'] }).map((i) => i.id)).toEqual(['sleeping-bag', 'lantern'])
+    expect(searchCatalog(s, { ...base, lowHold: true })).toHaveLength(4)
+    expect(searchCatalog(s, { category: 'Kitchen & Baking' })).toHaveLength(0)
+  })
+})
+
+describe('staff side', () => {
+  it('refuses handover before the pickup date', () => {
+    const s = reserved()
+    expect(run(s, handOver)).toBe(s)
+  })
+  it('hands over once', () => {
+    const s = run(advanceTo(reserved(), J12), handOver)
+    expect(s.loans.find((l) => l.id === '10486')?.status).toBe('onLoan')
+    expect(pickupCounts(s)).toEqual({ ready: 2, pickedUpToday: 3, upcoming: 2, missing: 0 })
+  })
+  it('matches the drawn counts', () => {
+    expect(pickupCounts(advanceTo(initialState(), J12))).toEqual({ ready: 3, pickedUpToday: 2, upcoming: 2, missing: 0 })
+    expect(returnCounts(advanceTo(initialState(), J15))).toEqual({ pending: 5, damaged: 2, cleaning: 3, open: 4 })
+  })
+  it('releases the hold once when the damaged tent goes to repair', () => {
+    let s = run(advanceTo(reserved(), J15), { type: 'completeInspection', loanId: '10486', inspection: damaged })
+    const noOne: Action = { type: 'saveNext', loanId: '10486', next: 'repair', employee: '', notes: '' }
+    expect(run(s, noOne)).toBe(s)
+    const save: Action = { ...noOne, employee: 'Tomer Azulay' }
+    s = run(s, save, save)
+    expect(s.credits).toBe(18)
+    expect(s.loans.find((l) => l.id === '10486')?.status).toBe('inRepair')
+    expect(isFree(s, 'tent', '2026-06-20', '2026-06-22')).toBe(false)
+    expect(returnCounts(s)).toMatchObject({ pending: 4, damaged: 2 })
+  })
+  it('refuses an inspection with missing damage details', () => {
+    const s = advanceTo(reserved(), J15)
+    expect(run(s, { type: 'completeInspection', loanId: '10486', inspection: { ...damaged, description: ' ' } })).toBe(s)
+  })
+  it('puts a cleaned item back in the catalog', () => {
+    const s = run(advanceTo(initialState(), J15), { type: 'markCleaned', loanId: '10476' })
+    expect(s.loans.find((l) => l.id === '10476')?.status).toBe('completed')
+    expect(searchCatalog(s, { category: 'Hosting & Events' }).map((i) => i.name)).toEqual(['Folding Table'])
+  })
+  it('replaces the cooler', () => {
+    const s = run(advanceTo(initialState(), J12), { type: 'replace', loanId: '10491', reason: 'Can’t find it', itemId: 'wheeled-cooler' })
+    expect(s.loans.find((l) => l.id === '10491')).toMatchObject({ itemId: 'wheeled-cooler', hold: 8, cost: 0, status: 'onLoan' })
+    expect(s.items.find((i) => i.id === 'cooler')?.status).toBe('missing')
+    expect(pickupCounts(s)).toEqual({ ready: 2, pickedUpToday: 3, upcoming: 2, missing: 1 })
+  })
+  it('cancels and refunds the tent', () => {
+    const cancel: Action = { type: 'cancel', loanId: '10486', reason: 'It’s damaged' }
+    const s = run(advanceTo(reserved(), J12), cancel, cancel)
+    expect(s.credits).toBe(20)
+    expect(s.loans.find((l) => l.id === '10486')?.status).toBe('cancelled')
+  })
+})
+
+describe('contributions', () => {
+  const approve = (number: string): Action => ({ type: 'approve', number, condition: 'Fair', checks: 4, cost: 1, hold: 3, description: 'A can.' })
+  it('gives 15 once for the watering can and adds it', () => {
+    const s = run(advanceTo(reserved(), J12), approve('#C-2031'), approve('#C-2031'))
+    expect(s.credits).toBe(23)
+    expect(searchCatalog(s, { category: 'Garden & Outdoor' }).map((i) => i.name)).toEqual(['Metal Watering Can'])
+  })
+  it('gives 5 for lending', () => {
+    let s = run(initialState(), {
+      type: 'sendContribution',
+      draft: { kind: 'lend', name: 'Drill', category: 'Home & DIY', condition: 'Good', description: '', photos: ['x'], branch: 'Central Library', dropDate: J12, until: '2026-12-31' },
+    })
+    expect(run(s, approve('#C-2031'))).toBe(s)
+    s = run(advanceTo(s, J12), approve('#C-2031'))
+    expect(s.credits).toBe(20 - 12 + 5)
+    expect(s.contributions.filter((c) => c.mine)).toHaveLength(1)
+  })
+  it('keeps the reason when not accepted', () => {
+    const s = run(advanceTo(reserved(), J12), { type: 'reject', number: '#C-2031', reason: 'Missing parts', message: 'No spout' })
+    expect(s.credits).toBe(8)
+    expect(s.contributions.find((c) => c.mine)).toMatchObject({ status: 'notAccepted', reason: 'Missing parts' })
+  })
+})
+
+describe('demo days and extending', () => {
+  it('fills skipped steps', () => {
+    const s = advanceTo(initialState(), JULY)
+    expect(s.credits).toBe(12)
+    expect(s.loans.find((l) => l.id === '10531')).toMatchObject({ to: '2026-07-10', status: 'onLoan', itemId: 'sleeping-bag' })
+    expect(s.loans.find((l) => l.id === '10486')?.status).toBe('completed')
+    expect(advanceTo(s, J12)).toBe(s)
+  })
+  it('prices extensions', () => {
+    const s = advanceTo(initialState(), JULY)
+    expect(extension(s, '10531', '2026-07-13')).toMatchObject({ days: 3, cost: 1, allowed: true })
+    expect(extension(s, '10531', '2026-07-11').cost).toBe(1)
+    expect(extension(s, '10531', '2026-07-14').cost).toBe(2)
+    const go: Action = { type: 'extend', loanId: '10531', to: '2026-07-13' }
+    expect(run(s, go, go).credits).toBe(11)
+  })
+  it('respects someone else’s booking', () => {
+    const s = run(advanceTo(initialState(), JULY), { type: 'toggleBag' })
+    expect(extension(s, '10531', '2026-07-12')).toMatchObject({ allowed: false, takenFrom: '2026-07-12' })
+    expect(extension(s, '10531', '2026-07-11').allowed).toBe(true)
+  })
+  it('drops dates that passed without confirming', () => {
+    const s = advanceTo(run(planned(), add('sleeping-bag')), J15)
+    expect(s.plan.from).toBeUndefined()
+    expect(s.cart).toEqual(['sleeping-bag'])
+  })
+})
+
+describe('saving', () => {
+  it('starts fresh on damaged or old data', () => {
+    expect(load('{oops').wasReset).toBe(true)
+    expect(load(JSON.stringify({ version: -1 }))).toEqual({ state: initialState(), wasReset: true })
+    expect(load(null).wasReset).toBe(false)
+    expect(load(JSON.stringify(reserved())).state.credits).toBe(8)
+  })
+  it('drops only uploaded photos when storage is full', () => {
+    let kept = ''
+    const store = { setItem: (_: string, v: string) => { if (v.includes('data:image')) throw new Error('full'); kept = v } }
+    const s = reserved()
+    s.contributions = [{ ...s.contributions[0], photos: ['data:image/jpeg;base64,AAAA', '/photos/tent.jpg'] }]
+    expect(save(store, s)).toBe('photosDropped')
+    expect(JSON.parse(kept)).toMatchObject({ credits: 8, contributions: [{ photos: ['/photos/tent.jpg'] }] })
+  })
+})
