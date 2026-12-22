@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { credits, daysBetween, day, long, plural } from '../domain/dates'
-import { atPlanBranch, canConfirm, isFree, itemOf, lastReturnDate, nextReservationNumber, totals, validDates } from '../domain/rules'
+import { credits, daysBetween, day, long, plural, range } from '../domain/dates'
+import { atPlanBranch, canConfirm, canReschedule, isFree, isFreeFor, itemOf, lastReturnDate, myUpcoming, nextReservationNumber, totals, validDates } from '../domain/rules'
 import type { Item, Loan } from '../domain/types'
 import { useStore } from '../store'
 import { Button, ButtonLink, conditionLabel, Tag, LOAN_STATUS, type Tone } from '../ui/controls'
 import { ContactBox, DoneMark, EmptyState, Photo, SmallNote } from '../ui/feedback'
 import { TextField } from '../ui/fields'
+import { Calendar } from '../ui/Calendar'
+import { Modal } from '../ui/Modal'
 import { Icon, type IconName } from '../ui/Icon'
 import { Crumbs, Intro, NotFound } from './Layout'
 
@@ -112,13 +114,52 @@ export function Reservation() {
   )
 }
 
+/** Pick new dates for a reservation that hasn't been picked up yet. The cost stays the same. */
+function ChangeDates({ number, loans, onClose }: { number: string; loans: Loan[]; onClose: () => void }) {
+  const { state, dispatch, toast } = useStore()
+  const [from, setFrom] = useState<string | undefined>(loans[0].from)
+  const [to, setTo] = useState<string | undefined>(loans[0].to)
+  const pick = (d: string) => {
+    if (from && !to && d > from) setTo(d)
+    else { setFrom(d); setTo(undefined) }
+  }
+  const taken = from && to ? loans.filter((l) => !isFreeFor(state, l, from, to)).map((l) => itemOf(state, l.itemId)!.name) : []
+  const ok = !!from && !!to && canReschedule(state, number, from, to)
+  const save = () => { dispatch({ type: 'reschedule', number, from: from!, to: to! }); toast(`New dates saved: ${range(from!, to!)}.`); onClose() }
+  return (
+    <Modal title="Change dates" width={520} onClose={onClose}>
+      <h2 className="t-section">Change dates</h2>
+      <p className="muted" style={{ margin: '4px 0 16px' }}>Choose a new pick-up date, then a new return date. The cost stays the same.</p>
+      <Calendar label="New borrowing dates" from={from} to={to} min={state.day} max={lastReturnDate(state)} onPick={pick}
+        footer={<span>{from && to ? `${range(from, to)} · ${plural(daysBetween(from, to), 'day')}` : 'Now choose a return date'}</span>} />
+      {taken.length > 0 && <p className="error" style={{ marginTop: 12 }}>{taken.join(' and ')} {taken.length === 1 ? 'isn’t' : 'aren’t'} free on these dates. Try other dates.</p>}
+      <div className="row modal-actions"><Button look="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ok} onClick={save}>Save New Dates</Button></div>
+    </Modal>
+  )
+}
+
+function CancelReservation({ number, loans, onClose }: { number: string; loans: Loan[]; onClose: () => void }) {
+  const { dispatch, toast } = useStore()
+  const back = loans.reduce((n, l) => n + l.cost + l.hold, 0)
+  const cancel = () => { dispatch({ type: 'cancelMine', number }); toast(`Reservation cancelled. ${credits(back)} are back in your balance.`); onClose() }
+  return (
+    <Modal title="Cancel this reservation?" width={440} onClose={onClose}>
+      <h2 className="t-section">Cancel this reservation?</h2>
+      <p className="muted" style={{ margin: '4px 0 24px' }}>You’ll get all {credits(back)} back right away, and the equipment goes back to the catalog.</p>
+      <div className="row" style={{ justifyContent: 'flex-end' }}><Button look="secondary" onClick={onClose}>Keep Reservation</Button><Button onClick={cancel}>Cancel Reservation</Button></div>
+    </Modal>
+  )
+}
+
 const statusOf = (l: Loan): [Tone, string] => l.status === 'upcoming' ? ['available', 'Confirmed'] : l.status === 'onLoan' ? ['available', 'On loan']
   : l.status === 'cancelled' ? LOAN_STATUS.cancelled : l.releasedOn ? ['repair', 'Returned'] : ['pending', 'Being inspected']
 
 export function Confirmed() {
   const { number } = useParams()
   const { state } = useStore()
+  const [open, setOpen] = useState<'dates' | 'cancel'>()
   const loans = state.loans.filter((l) => l.mine && l.number === `#${number}`)
+  const changeable = myUpcoming(state, `#${number}`)
   if (!loans.length) return <NotFound />
   const [first] = loans
   // Each item is handed over, returned and extended on its own.
@@ -157,8 +198,16 @@ export function Confirmed() {
           <div className="between"><span className="t-small-heading">Credits left</span><b className="t-num-m action">{credits(state.credits)}</b></div>
           <ButtonLink size="large" block className="main-action" to="/catalog">Browse More Equipment</ButtonLink>
           {!done && <SmallNote>{out.length ? `Please return ${returnBy}. ` : `Thanks for returning ${names(waiting)}. `}Your {held} held credits come back after inspection.</SmallNote>}
+          {changeable.length > 0 && (
+            <div className="row" style={{ justifyContent: 'center', gap: 20, marginTop: 14 }}>
+              <button type="button" className="link t-small-strong" onClick={() => setOpen('dates')}>Change dates</button>
+              <button type="button" className="link t-small-strong" onClick={() => setOpen('cancel')}>Cancel reservation</button>
+            </div>
+          )}
         </aside>
       </div>
+      {open === 'dates' && changeable.length > 0 && <ChangeDates number={`#${number}`} loans={changeable} onClose={() => setOpen(undefined)} />}
+      {open === 'cancel' && changeable.length > 0 && <CancelReservation number={`#${number}`} loans={changeable} onClose={() => setOpen(undefined)} />}
     </>
   )
 }

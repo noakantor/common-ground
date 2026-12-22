@@ -126,7 +126,9 @@ export interface Plan {
   pickup?: Branch
   dropoff?: Branch
 }
-export interface Flash { on: 'reservations' | 'returns' | 'newItems'; title: string; text: string }
+/** What a staff action changed, so Undo can put it back. `credits` is what the action added to Matan's balance. */
+export interface Undo { loan?: Loan; item?: Item; credits: number }
+export interface Flash { on: 'reservations' | 'returns' | 'newItems'; title: string; text: string; undo?: Undo }
 export interface State {
   version: number
   day: string

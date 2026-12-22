@@ -1,6 +1,6 @@
 import { credits, day as dayLabel } from './dates'
 import { advanceTo, newLoan } from './days'
-import { canConfirm, extension, isReady, itemOf, nextContributionNumber, nextReservationNumber, reward, similarItems } from './rules'
+import { canConfirm, canReschedule, extension, isReady, itemOf, myUpcoming, nextContributionNumber, nextReservationNumber, reward, similarItems } from './rules'
 import { initialState } from './seed'
 import type { Condition, ContributionDraft, Inspection, Item, ItemStatus, Loan, LoanStatus, NextStep, Plan, State } from './types'
 
@@ -22,6 +22,12 @@ export type Action =
   | { type: 'completeInspection'; loanId: string; inspection: Inspection }
   | { type: 'saveNext'; loanId: string; next: NextStep; employee: string; notes: string }
   | { type: 'markCleaned'; loanId: string }
+  | { type: 'markRepaired'; loanId: string }
+  | { type: 'found'; itemId: string }
+  | { type: 'undo' }
+  | { type: 'reschedule'; number: string; from: string; to: string }
+  | { type: 'cancelMine'; number: string }
+  | { type: 'cancelReservation'; loanId: string; reason: string }
   | { type: 'approve'; number: string; condition: Condition; checks: number; cost: number; hold: number; description: string }
   | { type: 'reject'; number: string; reason: string; message: string }
   | { type: 'clearFlash' }
@@ -32,6 +38,9 @@ export type Action =
 export const firstName = (name: string) => name.split(' ')[0]
 export const inspectionReady = (i: Inspection) =>
   !!i.condition && !!i.cleanliness && (i.condition !== 'Damaged' || i.damage) && (!i.damage || (!!i.damageType && !!i.description.trim()))
+/** What the inspection says should happen next. */
+export const suggestedStep = (i: Inspection): NextStep => (i.damage ? 'repair' : i.cleanliness && i.cleanliness !== 'Clean' ? 'cleaning' : 'inventory')
+export const STAFF_CANCEL_REASONS = ['Borrower asked to cancel', 'Borrower didn’t come']
 /** Damage found means someone has to own the follow-up. */
 export const needsEmployee = (l: Loan) => !!l.inspection?.damage
 
@@ -135,7 +144,8 @@ export function reducer(s: State, a: Action): State {
           ...(condition && condition !== 'Damaged' && { condition }),
           ...(l.inspection.damage && { note: l.inspection.description }),
         }),
-        flash: { on: 'returns', title: `Return ${l.number} saved.`, text: `The ${item.noun} ${isAre(item.noun)} ${after.text}, and ${credits(l.hold)} were released to ${l.borrower}.` },
+        flash: { on: 'returns', title: `Return ${l.number} saved.`, text: `The ${item.noun} ${isAre(item.noun)} ${after.text}, and ${credits(l.hold)} were released to ${l.borrower}.`,
+          undo: { loan: l, item, credits: l.mine ? l.hold : 0 } },
       }
     }
     case 'markCleaned': {
@@ -144,7 +154,56 @@ export function reducer(s: State, a: Action): State {
       const item = itemOf(s, l.itemId)!
       return {
         ...s, loans: patchLoan(s, l.id, { status: 'completed' }), items: patchItem(s, item.id, { status: 'ok', inCatalog: true }),
-        flash: { on: 'returns', title: `${item.name} marked as cleaned.`, text: 'It’s available to borrow again.' },
+        flash: { on: 'returns', title: `${item.name} marked as cleaned.`, text: 'It’s available to borrow again.', undo: { loan: l, item, credits: 0 } },
+      }
+    }
+    case 'markRepaired': {
+      const l = s.loans.find((x) => x.id === a.loanId)
+      if (l?.status !== 'inRepair') return s
+      const item = itemOf(s, l.itemId)!
+      return {
+        ...s, loans: patchLoan(s, l.id, { status: 'completed' }), items: patchItem(s, item.id, { status: 'ok', inCatalog: true, note: `Repaired. ${item.note}` }),
+        flash: { on: 'returns', title: `${item.name} marked as repaired.`, text: 'It’s available to borrow again.', undo: { loan: l, item, credits: 0 } },
+      }
+    }
+    case 'found': {
+      const item = itemOf(s, a.itemId)
+      if (!item || !['missing', 'notReturned'].includes(item.status)) return s
+      return {
+        ...s, items: patchItem(s, item.id, { status: 'ok' }),
+        flash: { on: 'reservations', title: `${item.name} is back on the shelf.`, text: 'It can be reserved and handed over again.', undo: { item, credits: 0 } },
+      }
+    }
+    case 'undo': {
+      const u = s.flash?.undo
+      if (!u || s.credits < u.credits) return s
+      return {
+        ...s, flash: undefined, credits: s.credits - u.credits,
+        loans: u.loan ? s.loans.map((l) => (l.id === u.loan!.id ? u.loan! : l)) : s.loans,
+        items: u.item ? s.items.map((i) => (i.id === u.item!.id ? u.item! : i)) : s.items,
+      }
+    }
+    case 'reschedule': {
+      if (!canReschedule(s, a.number, a.from, a.to)) return s
+      const ids = myUpcoming(s, a.number).map((l) => l.id)
+      return { ...s, loans: s.loans.map((l) => (ids.includes(l.id) ? { ...l, from: a.from, to: a.to } : l)) }
+    }
+    case 'cancelMine': {
+      const loans = myUpcoming(s, a.number)
+      if (!loans.length) return s
+      const ids = loans.map((l) => l.id)
+      return {
+        ...s, credits: s.credits + loans.reduce((n, l) => n + l.cost + l.hold, 0),
+        loans: s.loans.map((l) => (ids.includes(l.id) ? { ...l, status: 'cancelled', reason: 'Cancelled by the borrower', releasedOn: s.day } : l)),
+      }
+    }
+    case 'cancelReservation': {
+      const l = s.loans.find((x) => x.id === a.loanId)
+      if (l?.status !== 'upcoming' || !STAFF_CANCEL_REASONS.includes(a.reason)) return s
+      return {
+        ...s, credits: s.credits + (l.mine ? l.cost + l.hold : 0),
+        loans: patchLoan(s, l.id, { status: 'cancelled', reason: a.reason, releasedOn: s.day }),
+        flash: { on: 'reservations', title: `Reservation ${l.number} cancelled.`, text: `${l.borrower} got ${credits(l.cost + l.hold)} back.` },
       }
     }
     case 'approve': {

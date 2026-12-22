@@ -9,7 +9,7 @@ import { SearchField } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { usePopover } from '../ui/usePopover'
 
-export interface Kpi { tone?: Tone; label: string; value: number; text: string; alert?: boolean }
+export interface Kpi { tone?: Tone; label: string; value: number; text: string; alert?: boolean; action?: ReactNode }
 export interface Row { id: string; tab: string; date: string; mine: boolean; search: string; cells: ReactNode[]; action: ReactNode }
 const PAGE = 8
 
@@ -34,7 +34,7 @@ export function ListPage({ title, text, searchLabel, flashOn, kpis, table, noun,
   title: string; text: string; searchLabel: string; flashOn: Flash['on']; kpis: Kpi[]; table: string; noun: string
   tabs: { id: string; label: string; found?: string }[]; columns: string[]; widths: number[]; rows: Row[]; week: [string, string]; paged?: boolean
 }) {
-  const { state } = useStore()
+  const { state, dispatch, toast } = useStore()
   const [params, setParams] = useSearchParams()
   const set = (next: Record<string, string | undefined>) => {
     const p = new URLSearchParams(params)
@@ -64,10 +64,11 @@ export function ListPage({ title, text, searchLabel, flashOn, kpis, table, noun,
       <header className="list-head"><div><h1 className="t-staff">{title}</h1><p className="muted">{text}</p></div>
         <div className="row" style={{ gap: 12 }}><SearchField label={searchLabel} value={q} onChange={(v) => set({ q: v })} />
           <span className="bell" role="img" aria-label="Notifications aren’t part of this demo"><Icon name="bell" /><i /></span></div></header>
-      <div role="status">{flash && <div className="flash"><span className="round dark"><Icon name="check" size={16} /></span><p><b>{flash.title}</b>{flash.text}</p></div>}</div>
+      <div role="status">{flash && <div className="flash"><span className="round dark"><Icon name="check" size={16} /></span><p><b>{flash.title}</b>{flash.text}</p>
+        {flash.undo && <button type="button" className="link t-small-strong" style={{ marginLeft: 'auto' }} onClick={() => { dispatch({ type: 'undo' }); toast('Undone. Everything is back as it was.') }}>Undo</button>}</div>}</div>
       <section className="kpis" aria-label="Counts" style={{ gridTemplateColumns: `repeat(${kpis.length}, 1fr)` }}>
         {kpis.map((k) => <div key={k.label} className="card kpi"><p className={`row t-small-strong muted ${k.tone ? `tone-${k.tone}` : 'plain'}`}><i className="dot" />{k.label}</p>
-          <b className={`t-num-l${k.alert && k.value ? ' bad' : ''}`}>{k.value}</b><p className="t-caption muted">{k.text}</p></div>)}
+          <b className={`t-num-l${k.alert && k.value ? ' bad' : ''}`}>{k.value}</b><p className="t-caption muted">{k.text}</p>{k.action}</div>)}
       </section>
       <section className="card table-card">
         <div className="toolbar"><h2 className="t-section">{table}</h2><div className="row" style={{ gap: 12 }}>
