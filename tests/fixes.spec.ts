@@ -79,3 +79,13 @@ test('a missing cooler is put back on the shelf', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('button', { name: 'Mark as found' })).toBeVisible()
 })
+
+test('on June 10 staff have returns and a new item to review', async ({ page }) => {
+  await page.goto('/staff/returns')
+  await expect(page.getByText('Jun 6 – Jun 17, 2026')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Review Return #10437/ })).toBeVisible()
+  await page.getByRole('link', { name: 'New Items', exact: true }).click()
+  await expect(page.getByText('Arrives Jun 12').first()).toBeVisible()
+  await page.getByRole('link', { name: /Review Item #C-2028/ }).click()
+  await expect(page.getByRole('img', { name: /Electric Kettle/ }).first()).toBeVisible()
+})

@@ -95,9 +95,10 @@ export function NewItems() {
   const all = state.contributions
   const count = (status: string) => all.filter((c) => c.status === status).length
   const rows = all.map((c): Row => {
-    const [tone, label] = CONTRIBUTION_STATUS[c.status]
     const to = `/staff/new-items/${c.number.slice(1)}`
     const review = c.status === 'toReview' && c.dropDate <= state.day
+    // Items are reviewed when they're dropped off, so a later drop-off says when.
+    const [tone, label] = c.status === 'toReview' && !review ? ['pending' as const, `Arrives ${shortDay(c.dropDate)}`] : CONTRIBUTION_STATUS[c.status]
     return {
       id: c.number, tab: c.status, date: c.dropDate, mine: c.mine, search: `${c.number} ${c.name} ${c.owner}`,
       cells: [c.number, c.name, c.owner, c.until ? `Until ${shortDay(c.until)}` : 'Donation', short(c.dropDate), c.branch, <Tag tone={tone}>{label}</Tag>],

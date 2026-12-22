@@ -37,6 +37,23 @@ const moveLoan = (day: string) => (l: Loan): Loan => {
   return next
 }
 
+/** Sample returns from before the demo that nobody handled are sorted out by June 12. */
+const SETTLED: Partial<Record<Loan['status'], Partial<Loan>>> = {
+  pendingInspection: { status: 'completed', next: 'inventory' },
+  awaitingCleaning: { status: 'completed' },
+  damaged: { status: 'inRepair', next: 'repair', employee: 'Yossi Mor' },
+}
+function settle(s: State, day: string): State {
+  const done = s.loans.filter((l) => l.settles && SETTLED[l.status])
+  if (!done.length) return s
+  const repair = done.filter((l) => l.status === 'damaged').map((l) => l.itemId)
+  return {
+    ...s,
+    loans: s.loans.map((l) => (done.includes(l) ? { ...l, ...SETTLED[l.status], inspectedOn: l.inspectedOn ?? day, releasedOn: l.releasedOn ?? day } : l)),
+    items: s.items.map((i) => (repair.includes(i.id) ? { ...i, status: 'repair' as const } : i)),
+  }
+}
+
 function startJuly(s: State): State {
   let credits = s.credits
   const loans = s.loans.map((l) => {
@@ -55,7 +72,7 @@ export function advanceTo(s: State, day: string): State {
   let next = s
   for (const { day: d } of DEMO_DAYS) {
     if (d <= s.day || d > day) continue
-    if (d === '2026-06-12') next = fillJune12(next)
+    if (d === '2026-06-12') next = settle(fillJune12(next), d)
     next = { ...next, day: d, flash: undefined, loans: next.loans.map(moveLoan(d)) }
     if (d === '2026-07-06') next = startJuly(next)
     if (next.plan.from && next.plan.from < d) next = { ...next, plan: { ...next.plan, from: undefined, to: undefined } }

@@ -44,7 +44,8 @@ export function ListPage({ title, text, searchLabel, flashOn, kpis, table, noun,
   const q = params.get('q') ?? ''
   const tab = tabs.find((t) => t.id === params.get('tab')) ?? tabs[0]
   // The drawn week, made wider when Matan's own rows fall outside it. July shows everything.
-  const mine = rows.filter((r) => r.mine).map((r) => r.date)
+  // Before the drawn week starts (June 10), the window reaches back to the earliest row.
+  const mine = rows.filter((r) => r.mine || state.day < week[0]).map((r) => r.date)
   const usual = state.day < '2026-07-01' ? [[week[0], ...mine].sort()[0], [week[1], ...mine].sort().at(-1)!] : []
   const chosen = params.get('from') && params.get('to')
   const [from, to] = params.get('dates') === 'all' ? [] : chosen ? [params.get('from')!, params.get('to')!] : usual
