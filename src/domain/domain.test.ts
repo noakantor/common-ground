@@ -268,7 +268,8 @@ describe('the first demo day', () => {
     const s = run(initialState(), { type: 'markCleaned', loanId: '10434' })
     expect(advanceTo(s, J12).loans.find((l) => l.id === '10434')?.status).toBe('completed')
   })
-  it('gives every contribution a photo', () => {
+  it('gives every item and contribution a photo', () => {
     expect(initialState().contributions.every((c) => c.photos.length > 0)).toBe(true)
+    expect(initialState().items.filter((i) => !i.photos.length).map((i) => i.id)).toEqual([])
   })
 })
