@@ -1,6 +1,6 @@
 import type { Branch, Category, Condition, Contribution, Inspection, Item, Loan, LoanStatus, State } from './types'
 
-export const VERSION = 3
+export const VERSION = 4
 export const START_DAY = '2026-06-10'
 const photo = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
 const ok = (text: string) => ({ ok: true, text })
@@ -105,9 +105,9 @@ const shelfItems: Item[] = ([
   ...row, photos: photos.map(photo), shelf: `Storage room, shelf ${shelf}`, status: 'ok', inCatalog: true, addedOrder: camping.length + i + 1,
 }))
 
-/** Items that only appear in the staff tables. The Figma has no photos for them. */
+/** Items that only appear in the staff tables, each with a photo named after its id. */
 const other = (id: string, name: string, noun: string, category: Category, branch: Branch, asset: number, condition: Condition = 'Good'): Item => ({
-  id, name, noun, category, branch, condition, cost: 2, hold: 8, photos: [], description: `${name} from the ${branch} collection.`,
+  id, name, noun, category, branch, condition, cost: 2, hold: 8, photos: [photo(id)], description: `${name} from the ${branch} collection.`,
   points: [ok('Works properly'), info('Normal signs of use'), ok('All parts included')], times: 5,
   lastInspected: '2026-06-05', lastReturned: '2026-06-04', assetId: `EQ-${asset}`, shelf: `Storage room, shelf D${asset % 9 + 1}`,
   note: 'Normal signs of use.', status: 'ok', inCatalog: false, addedOrder: 0,
@@ -119,7 +119,7 @@ const otherItems: Item[] = [
   other('projector', 'Projector', 'projector', 'Hosting & Events', 'Central Library', 1903),
   other('sander', 'Electric Sander', 'sander', 'Home & DIY', 'Central Library', 1718),
   other('tile-cutter', 'Tile Cutter', 'tile cutter', 'Home & DIY', 'South Branch', 1725),
-  // The only garden item a borrower can find; the Figma has no photo of it.
+  // The only garden item a borrower can find.
   { ...other('wheelbarrow', 'Garden Wheelbarrow', 'wheelbarrow', 'Garden & Outdoor', 'South Branch', 1604), inCatalog: true, addedOrder: 15 },
   other('pressure-washer', 'Pressure Washer', 'pressure washer', 'Garden & Outdoor', 'North Branch', 1633),
   other('backpack', 'Hiking Backpack', 'backpack', 'Sports & Fitness', 'South Branch', 2071),
